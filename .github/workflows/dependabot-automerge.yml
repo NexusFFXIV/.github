@@ -5,7 +5,15 @@ on:
 
 jobs:
   automerge:
-    if: github.event.pull_request.user.login == 'dependabot[bot]' && !github.event.pull_request.draft
+    # Keep the existing PR-triggered path, and also run a sweep after a main
+    # push. Strict branch protection can leave an already-approved Dependabot
+    # PR behind after another PR merges; a push is the reliable signal to
+    # update those branches and re-queue their existing auto-merge requests.
+    if: >-
+      (github.event_name == 'pull_request_target' &&
+       github.event.pull_request.user.login == 'dependabot[bot]' &&
+       !github.event.pull_request.draft) ||
+      github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -15,21 +23,50 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number || '' }}
           REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
-          read -r state mergeable merge_state < <(
-            gh pr view "$PR_NUMBER" --repo "$REPOSITORY" \
-              --json state,mergeable,mergeStateStatus \
-              --jq '[.state, .mergeable, .mergeStateStatus] | @tsv'
-          )
-
-          if [ "$state" != "OPEN" ] || [ "$mergeable" != "MERGEABLE" ]; then
-            echo "Skipping Dependabot PR #$PR_NUMBER: state=$state mergeable=$mergeable mergeState=$merge_state"
-            exit 0
+          if [ "$EVENT_NAME" = "pull_request_target" ]; then
+            PR_NUMBERS=("$PR_NUMBER")
+          else
+            mapfile -t PR_NUMBERS < <(
+              gh pr list --repo "$REPOSITORY" --state open --author dependabot[bot] \
+                --json number,isDraft --jq '.[] | select(.isDraft == false) | .number'
+            )
           fi
 
-          # --auto queues the squash merge until required checks/reviews are
-          # satisfied, or merges immediately when they are already green.
-          gh pr merge "$PR_NUMBER" --repo "$REPOSITORY" --auto --squash --delete-branch
+          for PR_NUMBER in "${PR_NUMBERS[@]}"; do
+            [ -n "$PR_NUMBER" ] || continue
+            read -r state mergeable merge_state < <(
+              gh pr view "$PR_NUMBER" --repo "$REPOSITORY" \
+                --json state,mergeable,mergeStateStatus \
+                --jq '[.state, .mergeable, .mergeStateStatus] | @tsv'
+            )
+
+            if [ "$state" != "OPEN" ]; then
+              echo "Skipping Dependabot PR #$PR_NUMBER: state=$state"
+              continue
+            fi
+
+            # Main is protected with strict status checks. Update a stale PR
+            # branch first; the resulting synchronize event reruns normalize,
+            # CI and this same merge path with fresh checks.
+            if [ "$merge_state" = "BEHIND" ]; then
+              echo "Updating stale Dependabot PR #$PR_NUMBER from main"
+              if ! gh pr update-branch "$PR_NUMBER" --repo "$REPOSITORY" --rebase; then
+                echo "Could not update Dependabot PR #$PR_NUMBER; leaving it open for review"
+              fi
+              continue
+            fi
+
+            if [ "$mergeable" != "MERGEABLE" ]; then
+              echo "Skipping Dependabot PR #$PR_NUMBER: mergeable=$mergeable mergeState=$merge_state"
+              continue
+            fi
+
+            # --auto queues the squash merge until required checks/reviews are
+            # satisfied, or merges immediately when they are already green.
+            gh pr merge "$PR_NUMBER" --repo "$REPOSITORY" --auto --squash --delete-branch
+          done
