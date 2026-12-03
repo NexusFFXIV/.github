@@ -82,3 +82,26 @@ jobs:
             # satisfied, or merges immediately when they are already green.
             gh pr merge "$PR_NUMBER" --repo "$REPOSITORY" --auto --squash --delete-branch
           done
+
+          if [ "$EVENT_NAME" = "push" ]; then
+            # A merged or closed Dependabot PR can leave its remote branch
+            # behind when GitHub's automatic deletion races the final push.
+            # Remove only orphaned Dependabot branches; never touch normal
+            # feature branches or branches that still have an open PR.
+            mapfile -t DEPENDABOT_BRANCHES < <(
+              gh api "repos/$REPOSITORY/branches?per_page=100" --paginate \
+                --jq '.[] | .name | select(startswith("dependabot/"))'
+            )
+            for BRANCH in "${DEPENDABOT_BRANCHES[@]}"; do
+              [ -n "$BRANCH" ] || continue
+              OPEN_COUNT=$(gh pr list --repo "$REPOSITORY" --state open \
+                --head "$BRANCH" --json number --jq 'length')
+              if [ "$OPEN_COUNT" -gt 0 ]; then
+                echo "Keeping Dependabot branch $BRANCH: open PR exists"
+                continue
+              fi
+
+              echo "Deleting orphaned Dependabot branch $BRANCH"
+              gh api --method DELETE "repos/$REPOSITORY/git/refs/heads/$BRANCH"
+            done
+          fi
