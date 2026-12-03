@@ -39,11 +39,23 @@ jobs:
 
           for PR_NUMBER in "${PR_NUMBERS[@]}"; do
             [ -n "$PR_NUMBER" ] || continue
-            read -r state mergeable merge_state < <(
-              gh pr view "$PR_NUMBER" --repo "$REPOSITORY" \
-                --json state,mergeable,mergeStateStatus \
-                --jq '[.state, .mergeable, .mergeStateStatus] | @tsv'
-            )
+            state="UNKNOWN"
+            mergeable="UNKNOWN"
+            merge_state="UNKNOWN"
+            for attempt in 1 2 3 4 5 6; do
+              read -r state mergeable merge_state < <(
+                gh pr view "$PR_NUMBER" --repo "$REPOSITORY" \
+                  --json state,mergeable,mergeStateStatus \
+                  --jq '[.state, .mergeable, .mergeStateStatus] | @tsv'
+              )
+              if [ "$state" != "UNKNOWN" ] && \
+                 [ "$mergeable" != "UNKNOWN" ] && \
+                 [ "$merge_state" != "UNKNOWN" ]; then
+                break
+              fi
+              echo "Dependabot PR #$PR_NUMBER status is still UNKNOWN (attempt $attempt/6); retrying"
+              sleep 10
+            done
 
             if [ "$state" != "OPEN" ]; then
               echo "Skipping Dependabot PR #$PR_NUMBER: state=$state"
