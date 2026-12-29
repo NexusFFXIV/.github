@@ -15,12 +15,12 @@ NexusFFXIV is home to three related projects: a plugin-agnostic framework (Nexus
 
 ## Plugins
 
-Dalamud plugins built on NexusKit + NexusKit.Modules. Each plugin is a self-contained consumer of the framework — they share infrastructure but no plugin state.
+Plugins maintained under NexusFFXIV. Some use NexusKit + NexusKit.Modules; others are standalone projects with their own dependencies and data.
 
 | Plugin | Status | What it does |
 |---|---|---|
 | [**PlayerNexusTracker**](https://github.com/NexusFFXIV/PlayerNexusTracker) | Active | Tracks players you meet — local session observation plus optional Lodestone / FFXIVCollect enrichment. |
-| _Your plugin here_ | — | Building on NexusKit? Open a PR against [`NexusFFXIV/.github`](https://github.com/NexusFFXIV/.github) to add it. |
+| [**CurrencyTrackerReborn**](https://github.com/NexusFFXIV/CurrencyTracker) | Pending | Tracks currency gains and spending with time, location, source notes, history, exports, and charts. |
 
 ## Install plugins (as a player)
 
