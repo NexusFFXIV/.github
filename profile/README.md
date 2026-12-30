@@ -21,6 +21,7 @@ Plugins maintained under NexusFFXIV. Some use NexusKit + NexusKit.Modules; other
 |---|---|---|
 | [**PlayerNexusTracker**](https://github.com/NexusFFXIV/PlayerNexusTracker) | Active | Tracks players you meet — local session observation plus optional Lodestone / FFXIVCollect enrichment. |
 | [**CurrencyTrackerReborn**](https://github.com/NexusFFXIV/CurrencyTrackerReborn) | Active | Tracks currency gains and spending with time, location, source notes, history, exports, and charts. |
+| [**NexusFriendList**](https://github.com/NexusFFXIV/NexusFriendList) | In development | Enhances the native FFXIV friend list with local favorites, groups, sorting and clear friend-status indicators. |
 
 ## Install plugins (as a player)
 
